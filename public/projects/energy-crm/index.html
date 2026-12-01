@@ -112,7 +112,7 @@
     catch { throw new Error('password'); }
   }
   function show(html, animate) {
-    if (animate) html = html.replace(/<\/head>/i, '<style>body{animation:esIn .8s cubic-bezier(.2,.8,.2,1) both}@keyframes esIn{from{opacity:0;transform:translateY(14px)}}@media (prefers-reduced-motion: reduce){body{animation:none}}</style></head>');
+    if (animate) html = html.replace(/<\/head>/i, '<style>body{animation:esIn .8s ease backwards}@keyframes esIn{from{opacity:0}}@media (prefers-reduced-motion: reduce){body{animation:none}}</style></head>');
     const write = () => { document.open(); document.write(html); document.close(); window.scrollTo(0, 0); };
     if (animate) { gate.classList.add('leaving'); setTimeout(write, 520); } else write();
   }
