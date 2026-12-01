@@ -18,10 +18,23 @@
   html, body { margin: 0; }
   body { background: #0a0a0a; color: #fff; font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .gate { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: 16px; text-align: center; transition: opacity .35s ease; }
-  .gate.leaving { opacity: 0; }
+  .gate { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: 16px; text-align: center; transition: opacity .55s ease, transform .55s ease, filter .55s ease; }
+  .gate.leaving { opacity: 0; transform: scale(1.06); filter: blur(4px); }
   .gate > div { display: flex; flex-direction: column; align-items: center; gap: 18px; width: 100%; }
-  .mark { width: 56px; height: 56px; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+  .ring { position: relative; width: 112px; height: 112px; display: grid; place-items: center; margin-bottom: 4px; }
+  .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .ring .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 2; }
+  .ring .fill { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 314.16; stroke-dashoffset: 314.16; filter: drop-shadow(0 0 6px rgba(255,255,255,.55)); transition: stroke .3s; }
+  .ring .halo { position: absolute; inset: 8px; border-radius: 50%; box-shadow: 0 0 0 0 rgba(255,255,255,0); animation: breathe 3.6s ease-in-out infinite; }
+  .ring.typing .halo { animation: tick .35s ease-out; }
+  .ring.ok .fill { stroke: #fff; filter: drop-shadow(0 0 12px rgba(255,255,255,.9)); }
+  .ring.ok .halo { animation: flash .7s ease-out forwards; }
+  .ring.bad .fill { stroke: #ff3333; filter: drop-shadow(0 0 6px rgba(255,51,51,.6)); }
+  .ring.ok .mark { transform: scale(1.08); }
+  @keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 50% { box-shadow: 0 0 28px 2px rgba(255,255,255,.08); } }
+  @keyframes tick { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.18); } 100% { box-shadow: 0 0 0 10px rgba(255,255,255,0); } }
+  @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.5); } 100% { box-shadow: 0 0 0 40px rgba(255,255,255,0); } }
+  .mark { width: 56px; height: 56px; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.25); transition: transform .5s cubic-bezier(.2,.8,.2,1); }
   .gate p.lead { margin: 0; color: rgba(255,255,255,.6); font-size: 15px; }
   form { display: flex; flex-direction: column; gap: 10px; width: min(100%, 320px); margin-top: 10px; }
   input { width: 100%; height: 48px; padding: 0 16px; border: 1.5px solid rgba(255,255,255,.35); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 16px; outline: none; transition: border-color .15s; }
@@ -35,13 +48,13 @@
   .feedback { margin: 0; min-height: 1.5em; font-size: 14px; color: #ff6b6b; }
   .shake { animation: shake .4s ease; }
   @keyframes shake { 0%,100% { transform: none; } 20%,60% { transform: translateX(-8px); } 40%,80% { transform: translateX(8px); } }
-  @media (prefers-reduced-motion: reduce) { .shake { animation: none; } .gate { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .shake, .ring .halo { animation: none !important; } .gate, .ring .fill, .mark { transition: none; } }
 </style>
 </head>
 <body>
 <main class="gate" id="gate">
   <div>
-    <img class="mark" src="favicon.svg" alt="Ed Stapleton">
+    <div class="ring" id="ring"><svg viewBox="0 0 112 112" aria-hidden="true"><circle class="track" cx="56" cy="56" r="50"/><circle class="fill" id="ringFill" cx="56" cy="56" r="50"/></svg><span class="halo"></span><img class="mark" src="favicon.svg" alt="Ed Stapleton"></div>
     <p class="lead">This page is private. Enter the password to continue.</p>
     <form id="unlock" novalidate>
       <label class="vh" for="pw">Password</label>
@@ -55,6 +68,15 @@
 (() => {
   const form = document.getElementById('unlock'), input = document.getElementById('pw'), btn = form.querySelector('button'), fb = document.getElementById('fb'), gate = document.getElementById('gate');
   const KEY = 'es-project-pw';
+  const ring = document.getElementById('ring'), fill = document.getElementById('ringFill'), C = 314.16;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let anim;
+  let cur = 0; const setFill = k => { cur = k; fill.style.strokeDashoffset = C * (1 - k); };
+  const charge = (from, to, ms, ease = t => 1 - Math.pow(1 - t, 3)) => new Promise(res => {
+    cancelAnimationFrame(anim); if (reduce) { setFill(to); return res(); }
+    const t0 = performance.now(); const step = now => { const t = Math.min(1, (now - t0) / ms); setFill(from + (to - from) * ease(t)); t < 1 ? anim = requestAnimationFrame(step) : res(); }; anim = requestAnimationFrame(step);
+  });
+  const go = (to, ms, e) => charge(cur, to, ms, e);
   const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   let bundle;
   async function load() {
@@ -69,10 +91,12 @@
     catch { throw new Error('password'); }
   }
   function show(html, animate) {
-    const go = () => { document.open(); document.write(html); document.close(); window.scrollTo(0, 0); };
-    if (animate) { gate.classList.add('leaving'); setTimeout(go, 350); } else go();
+    if (animate) html = html.replace(/<\/head>/i, '<style>body{animation:esIn .8s cubic-bezier(.2,.8,.2,1) both}@keyframes esIn{from{opacity:0;transform:translateY(14px)}}@media (prefers-reduced-motion: reduce){body{animation:none}}</style></head>');
+    const write = () => { document.open(); document.write(html); document.close(); window.scrollTo(0, 0); };
+    if (animate) { gate.classList.add('leaving'); setTimeout(write, 520); } else write();
   }
   function fail(msg) {
+    ring.classList.remove('ok'); ring.classList.add('bad'); go(0, 700, t => t * t).then(() => ring.classList.remove('bad'));
     fb.textContent = msg; input.setAttribute('aria-invalid', 'true');
     form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
     input.focus(); input.select();
@@ -83,11 +107,17 @@
     if (!pw) return fail('Please enter the password.');
     if (!window.crypto || !crypto.subtle) return fail("This browser can't open the page. Please use an up-to-date browser.");
     btn.disabled = true; btn.textContent = 'Checking…'; fb.textContent = ''; input.removeAttribute('aria-invalid');
-    try { const html = await decrypt(pw); try { sessionStorage.setItem(KEY, pw); } catch {} show(html, true); }
-    catch (err) { fail(err.message === 'password' ? "That password isn't right. Please try again." : "Couldn't load the page. Check your connection and try again."); }
+    go(0.82, 1400);
+    const minWait = new Promise(r => setTimeout(r, reduce ? 0 : 950));
+    try {
+      const html = await decrypt(pw).finally(() => minWait);
+      await minWait; try { sessionStorage.setItem(KEY, pw); } catch {}
+      await go(1, 380); ring.classList.add('ok'); await new Promise(r => setTimeout(r, reduce ? 0 : 420)); show(html, true);
+    }
+    catch (err) { await minWait; fail(err.message === 'password' ? "That password isn't right. Please try again." : "Couldn't load the page. Check your connection and try again."); }
     finally { btn.disabled = false; btn.textContent = 'Enter'; }
   });
-  input.addEventListener('input', () => { input.removeAttribute('aria-invalid'); fb.textContent = ''; });
+  input.addEventListener('input', () => { input.removeAttribute('aria-invalid'); fb.textContent = ''; ring.classList.remove('typing'); void ring.offsetWidth; ring.classList.add('typing'); });
   let saved = null; try { saved = sessionStorage.getItem(KEY); } catch {}
   if (saved) decrypt(saved).then(h => show(h, false)).catch(() => { try { sessionStorage.removeItem(KEY); } catch {} });
 })();
