@@ -9,6 +9,27 @@
   // Web Crypto needs a secure page.
   if (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') location.replace('https:' + location.href.slice(5));
 </script>
+<script>
+  // Analytics: the same PostHog project as the rest of the site (EU, cookieless, no banner).
+  // Live domain only. ?posthog-exclude stops counting this browser, ?posthog-include undoes it,
+  // ?posthog-debug sends events from anywhere. Session replays are on; the password is always masked.
+  (() => {
+    window.esTrack = () => {};
+    const q = new URLSearchParams(location.search), debug = q.has('posthog-debug');
+    let ex = false;
+    try { if (q.has('posthog-exclude')) localStorage.setItem('posthog-exclude', '1'); if (q.has('posthog-include')) localStorage.removeItem('posthog-exclude'); ex = localStorage.getItem('posthog-exclude') === '1'; } catch {}
+    if (!((['edwardstapleton.co.uk', 'www.edwardstapleton.co.uk'].includes(location.hostname) && !ex) || debug)) return;
+    !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group identify setPersonProperties startSessionRecording stopSessionRecording sessionRecordingStarted".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+    posthog.init('phc_wYpiMzEnLCExHtkFTWXCAnJW9emzeqKzuStPu5B4S7vQ', {
+      api_host: 'https://eu.i.posthog.com', defaults: '2026-08-30', cookieless_mode: 'always', person_profiles: 'identified_only',
+      capture_pageview: true, disable_session_recording: false,
+      session_recording: { maskAllInputs: false, maskInputOptions: { password: true }, captureCanvas: { recordCanvas: true, canvasFps: 2, canvasQuality: '0.4' } },
+      debug,
+    });
+    posthog.register({ site: 'edwardstapleton', project: 'energy-crm' });
+    window.esTrack = (e, props) => posthog.capture(e, props);
+  })();
+</script>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -112,14 +133,15 @@
     try {
       const html = await decrypt(pw).finally(() => minWait);
       await minWait; try { sessionStorage.setItem(KEY, pw); } catch {}
+      esTrack('project_unlocked', { how: 'typed' });
       await go(1, 380); ring.classList.add('ok'); await new Promise(r => setTimeout(r, reduce ? 0 : 420)); show(html, true);
     }
-    catch (err) { await minWait; fail(err.message === 'password' ? "That password isn't right. Please try again." : "Couldn't load the page. Check your connection and try again."); }
+    catch (err) { await minWait; if (err.message === 'password') esTrack('project_unlock_failed'); fail(err.message === 'password' ? "That password isn't right. Please try again." : "Couldn't load the page. Check your connection and try again."); }
     finally { btn.disabled = false; btn.textContent = 'Enter'; }
   });
   input.addEventListener('input', () => { input.removeAttribute('aria-invalid'); fb.textContent = ''; ring.classList.remove('typing'); void ring.offsetWidth; ring.classList.add('typing'); });
   let saved = null; try { saved = sessionStorage.getItem(KEY); } catch {}
-  if (saved) decrypt(saved).then(h => show(h, false)).catch(() => { try { sessionStorage.removeItem(KEY); } catch {} });
+  if (saved) decrypt(saved).then(h => { esTrack('project_unlocked', { how: 'remembered' }); show(h, false); }).catch(() => { try { sessionStorage.removeItem(KEY); } catch {} });
 })();
 </script>
 </body>
